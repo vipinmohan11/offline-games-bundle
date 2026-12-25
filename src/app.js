@@ -8,6 +8,9 @@
     '⚽', '🏀', '🚀', '🛸', '🚂', '🚁', '⛵', '🎈', '🌈', '⭐', '🌙', '☀️', '🎸', '🥁', '🎨', '🏆'];
   var RANKS = ['Rookie Roller', 'Dice Cadet', 'Pip Pilot', 'Lucky Roller', 'Dice Knight', 'Dice Wizard', 'Dice Master', 'Dice Legend'];
   var KEY = 'diceArcade.v1';
+  // Shown inside another app (Kofferforscher): that app handles offline use and updates, and gets 'dice:exit' for the way back.
+  var EMBED = window.parent !== window;
+  function leave() { window.parent.postMessage('dice:exit', location.origin); }
   var VERSION = '2.1', BUILD = '__BUILD__';
   var DEF_SET = { vol: 0.8, vibe: true, motion: true, hints: true, text: 1, theme: 'night', look: 'dark', big: false, lefty: false, name: '' };
   var $ = function (s) { return document.querySelector(s); };
@@ -430,7 +433,8 @@
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 
     $('#cards').addEventListener('click', function (e) { var b = e.target.closest('[data-g]'); if (b) { sfx('tick'); openGame(b.dataset.g); } });
-    on('#lvBack', 'click', function () { renderHome(); show('home'); });
+    on('#lvBack', 'click', function () { if (EMBED) { leave(); return; } renderHome(); show('home'); });
+    if (EMBED) { $('.alogo').outerHTML = '<button class="alogo" id="exit">← Zurück</button>'; on('#exit', 'click', leave); }
     on('#lvHelp', 'click', function () { modal('<h2>' + G.icon + ' ' + G.name + '</h2><p class="sub">' + G.how + '<br><i>' + G.howDe + '</i></p><div class="btns"><button class="pri" id="mClose">OK</button></div>'); });
     $('#pwr').addEventListener('click', function (e) { var b = e.target.closest('[data-pu]'); if (b) usePowerBtn(b.dataset.pu); });
     on('#tabLv', 'click', function () { renderLevels('lv'); });
@@ -493,8 +497,8 @@
         var um = $('#updMsg'); um.textContent = 'Checking…';
         var fin = function () { um.textContent = 'Loading the latest version…'; setTimeout(function () { location.reload(); }, 400); };
         if (location.protocol.indexOf('http') !== 0) { um.textContent = 'You are running a saved file. To update, open the new index.html file (or the web link) instead.'; return; }
-        Promise.resolve(navigator.serviceWorker && navigator.serviceWorker.getRegistrations ? navigator.serviceWorker.getRegistrations() : []).then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); })
-          .then(function () { return window.caches ? caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }) : 0; }).then(fin, fin);
+        Promise.resolve(navigator.serviceWorker && navigator.serviceWorker.getRegistrations ? navigator.serviceWorker.getRegistrations() : []).then(function (rs) { return Promise.all(rs.filter(function (r) { return r.scope === new URL('./', location.href).href; }).map(function (r) { return r.unregister(); })); })
+          .then(function () { return window.caches ? caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k.indexOf('dice-arcade-') === 0; }).map(function (k) { return caches.delete(k); })); }) : 0; }).then(fin, fin);
       }
     });
     $('#stBody').addEventListener('input', function (e) {
@@ -635,7 +639,7 @@
       '<div class="btns"><button id="stTut">Show game tutorials again</button><button id="stDef">Reset settings</button></div>' +
       '<div class="btns"><button class="ghost" id="reset">Reset all progress</button></div></div>';
     h += '<div class="set"><h3>ℹ About</h3><div class="srow"><div class="lbl">Version<small>Dice Arcade ' + VERSION + ' · built ' + BUILD + ' · 50 levels per game</small></div></div>' +
-      '<div class="btns"><button id="stUpd">🔄 Check for update</button></div><div class="note" id="updMsg"></div></div>';
+      (EMBED ? '' : '<div class="btns"><button id="stUpd">🔄 Check for update</button></div><div class="note" id="updMsg"></div>') + '</div>';
     $('#stBody').innerHTML = h;
   }
   function saveCode() { return 'DICE1:' + btoa(unescape(encodeURIComponent(JSON.stringify(save)))); }
@@ -654,7 +658,8 @@
   function init() {
     save = load(); setSkin(save.skin || 0); setBoard(save.board || 0); applySettings();
     wire(); renderHome(); show('home');
-    if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) navigator.serviceWorker.register('sw.js').catch(function () {});
+    var g0 = location.hash.slice(1); if (EMBED && ORDER.indexOf(g0) >= 0) openGame(g0);
+    if (!EMBED && 'serviceWorker' in navigator && location.protocol.indexOf('http') === 0) navigator.serviceWorker.register('sw.js').catch(function () {});
     window.__app = { get save() { return save; }, get run() { return run; }, startRun: startRun, Prog: Prog, Games: Games };
   }
   init();
